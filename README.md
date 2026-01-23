@@ -7,4 +7,4 @@ This repository is an experiment to see how much you can do without any of Lean'
 - without choice (`Classical.choice`)
 - without law of excluded middle (consequence of all three axioms)
 
-The end goal of this is (for now) to formalize ZF (without choice) (mostly done) and real number arithmetic.
+With these rules, Z (ZF without choice or replacement) has been formalized and formalization of real numbers is partway done.

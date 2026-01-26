@@ -14,10 +14,10 @@ theorem ZFSet.Equiv.rfl {a : ZFSet} : a.Equiv a := by
   dsimp [ZFSet.Equiv]
   constructor
   · intro x
-    refine .intro x ?_
+    use x
     exact ih x
   · intro x
-    refine .intro x ?_
+    use x
     exact ih x
 
 theorem ZFSet.Equiv.comm {a b : ZFSet} : a.Equiv b ↔ b.Equiv a := by
@@ -36,17 +36,15 @@ theorem ZFSet.Equiv.trans {a b c : ZFSet} (h : a.Equiv b) (h' : b.Equiv c) : a.E
   dsimp [ZFSet.Equiv] at h h' ⊢
   constructor
   · intro x
-    replace h := h.1 x
-    refine h.elim (fun y hy => ?_)
-    replace h' := h'.1 y
-    refine h'.elim (fun z hz => ?_)
-    exact .intro z (ih y hy hz)
+    take ⟨y, hy⟩ := h.1 x
+    take ⟨z, hz⟩ := h'.1 y
+    use z
+    exact ih y hy hz
   · intro x
-    replace h' := h'.2 x
-    refine h'.elim (fun y hy => ?_)
-    replace h := h.2 y
-    refine h.elim (fun z hz => ?_)
-    exact .intro z (ih y hz hy)
+    take ⟨y, hy⟩ := h'.2 x
+    take ⟨z, hz⟩ := h.2 y
+    use z
+    exact ih y hz hy
 
 instance : Eqv ZFSet where
   eqv := ZFSet.Equiv
@@ -111,15 +109,15 @@ theorem ZFSet.mem_congr {x₁ x₂ y₁ y₂ : ZFSet} (hx : x₁ ~= x₂) (hy : 
   cnsimp only [mk'_eq'_mk'_iff] at hy
   constructor
   · intro h
-    refine h.elim (fun a ha => ?_)
-    replace hy := hy.1 a
-    refine hy.elim (fun b hb => ?_)
-    exact .intro b ((hx.symm.trans ha).trans hb)
+    take ⟨a, ha⟩ := h
+    take ⟨b, hb⟩ := hy.1 a
+    use b
+    exact (hx.symm.trans ha).trans hb
   · intro h
-    refine h.elim (fun a ha => ?_)
-    replace hy := hy.2 a
-    refine hy.elim (fun b hb => ?_)
-    exact .intro b ((hx.trans ha).trans hb.symm)
+    take ⟨a, ha⟩ := h
+    take ⟨b, hb⟩ := hy.2 a
+    use b
+    exact (hx.trans ha).trans hb.symm
 
 theorem ZFSet.subset_iff {x y : ZFSet} : x ⊆ y ↔ ∀ a ∈ x, a ∈ y := by
   rcases x with ⟨α, f⟩
@@ -127,7 +125,7 @@ theorem ZFSet.subset_iff {x y : ZFSet} : x ⊆ y ↔ ∀ a ∈ x, a ∈ y := by
   cnsimp only [mk'_subset_mk', mem_mk']
   constructor
   · intro h a ha
-    refine ha.elim (fun b hb => ?_)
+    take ⟨b, hb⟩ := ha
     cnsimp [hb]
     exact h b
   · intro h a
@@ -157,18 +155,16 @@ theorem ZFSet.singleton_congr {x₁ x₂ : ZFSet} (hx : x₁ ~= x₂) :
 theorem ZFSet.mem_empty (x : ZFSet) : x ∈ (∅ : ZFSet) ↔ False := by
   dsimp [EmptyCollection.emptyCollection, empty, · ∈ ·, Mem, mk]
   constructor
-  · intro h
-    exact h.elim fun a ha => a.elim
-  · intro h
-    exact h.elim
+  · tintro ⟨⟨⟩⟩
+  · tintro ⟨⟩
 
 @[cnsimp]
 theorem ZFSet.mem_singleton (x y : ZFSet) : x ∈ ({y} : ZFSet) ↔ x ~= y := by
   dsimp [{·}, singleton, · ∈ ·, Mem, mk]
   cnsimp
   constructor
-  · intro h
-    exact h.elim fun a ha => ha
+  · tintro ⟨a, ha⟩
+    exact ha
   · intro h
     exact .intro ⟨⟩ h
 
@@ -182,7 +178,7 @@ theorem ZFSet.ext {x y : ZFSet} (h : ∀ a, a ∈ x ↔ a ∈ y) : x ~= y := by
     exact (h (f x)).mp (.intro x .rfl)
   · intro x
     replace h := (h (g x)).mpr (.intro x .rfl)
-    refine h.elim (fun a ha => ?_)
+    take ⟨a, ha⟩ := h
     exact .intro a ha.symm
 
 theorem ZFSet.ext_iff {x y : ZFSet} : x ~= y ↔ ∀ a, a ∈ x ↔ a ∈ y := by
@@ -205,14 +201,12 @@ theorem ZFSet.mem_union (x y z : ZFSet) : x ∈ y ∪ z ↔ x ∈ y ∨' x ∈ z
   dsimp [· ∪ ·, union, · ∈ ·, Mem]
   constructor
   · intro h
-    refine h.elim (fun a ha => ?_)
-    cases a
-    · exact .inl (.intro _ ha)
-    · exact .inr (.intro _ ha)
-  · intro h
-    refine h.elim (fun h' => h'.elim (fun a ha => ?_)) (fun h' => h'.elim (fun a ha => ?_))
-    · exact .intro (.inl a) ha
-    · exact .intro (.inr a) ha
+    take ⟨a | a, ha⟩ := h
+    · inl; use a; assumption
+    · inr; use a; assumption
+  · tintro (⟨a, ha⟩ | ⟨a, ha⟩)
+    · use .inl a; assumption
+    · use .inr a; assumption
 
 @[ccongr]
 theorem ZFSet.union_congr {x₁ x₂ y₁ y₂ : ZFSet} (hx : x₁ ~= x₂) (hy : y₁ ~= y₂) : x₁ ∪ y₁ ~= x₂ ∪ y₂ := by
@@ -231,12 +225,12 @@ theorem ZFSet.mem_filter (x y : ZFSet) (p : ZFSet ~> Prop') : x ∈ y.filter p �
   dsimp [filter, · ∈ ·, Mem]
   constructor
   · intro h
-    refine h.elim (fun a ha => ?_)
+    take ⟨a, ha⟩ := h
     have := a.2
     cnsimp only [← ha] at this
     exact ⟨.intro a ha, this⟩
   · intro ⟨h, h'⟩
-    refine h.elim (fun a ha => ?_)
+    take ⟨a, ha⟩ := h
     cnsimp only [ha] at h'
     exact .intro ⟨a, h'⟩ ha
 
@@ -265,13 +259,11 @@ theorem ZFSet.mem_image (x y : ZFSet) (f : ZFSet ~> ZFSet) : x ∈ y.image f ↔
   rcases y with ⟨α, g⟩
   dsimp [image, · ∈ ·, Mem]
   constructor
-  · intro h
-    refine h.elim (fun a ha => ?_)
-    refine .intro (g a) ?_
+  · tintro ⟨a, ha⟩
+    use g a
     exact ⟨.intro a .rfl, ha⟩
-  · intro h
-    refine h.elim (fun a ⟨ha, ha'⟩ => ha.elim (fun b hb => ?_))
-    refine .intro b ?_
+  · tintro ⟨a, ⟨⟨b, hb⟩, ha'⟩⟩
+    use b
     cnsimp [ha', hb]
 
 @[ccongr]
@@ -298,30 +290,25 @@ theorem ZFSet.mem_sUnion (x y : ZFSet) : x ∈ y.sUnion ↔ ∃' z, z ∈ y ∧ 
   rcases y with ⟨α, f⟩
   dsimp [sUnion, · ∈ ·, Mem]
   constructor
-  · intro h
-    refine h.elim (fun ⟨a, b⟩ ha => ?_)
+  · tintro ⟨⟨a, b⟩, ha⟩
     dsimp at ha
-    refine .intro (f a) ⟨.intro _ .rfl, ?_⟩
+    use f a, .intro _ .rfl
     generalize f a = z at *
     rcases z with ⟨β, g⟩
     exact .intro _ ha
-  · intro h
-    refine h.elim (fun a ⟨ha, ha'⟩ => ha.elim (fun b hb => ?_))
-    rcases a with ⟨β, g⟩
-    refine ha'.elim (fun c hc => ?_)
+  · tintro ⟨⟨β, g⟩, ⟨b, hb⟩, ⟨c, hc⟩⟩
     suffices ∃' q, x ~= (f b).fun q by
       generalize hz : f b = z at hb this
-      refine this.elim (fun q hq => ?_)
-      refine .intro ⟨b, hz ▸ q⟩ ?_
+      take ⟨q, hq⟩ := this
+      use ⟨b, hz ▸ q⟩
       cases hz
       exact hq
     generalize f b = z at hb
-    rcases z with ⟨β', g'⟩
+    take ⟨β', g'⟩ := z
     dsimp only [ZFSet.fun]
     cnsimp only [mk'_eq'_mk'_iff] at hb
-    replace hb := hb.1 c
-    refine hb.elim (fun d hd => ?_)
-    refine .intro d ?_
+    take ⟨d, hd⟩ := hb.1 c
+    use d
     cnsimp [hc, hd]
 
 @[ccongr]
@@ -342,18 +329,16 @@ theorem ZFSet.mem_powerset (x y : ZFSet) : x ∈ y.powerset ↔ x ⊆ y := by
   dsimp [powerset, · ∈ ·, Mem, · ⊆ ·, Subset]
   cnsimp only [mk'_eq'_mk'_iff]
   constructor
+  · tintro ⟨a, ha, ha'⟩ b
+    take ⟨c, hc⟩ := ha b
+    use c.val
+    assumption
   · intro h
-    refine h.elim (fun a ⟨ha, ha'⟩ => ?_)
-    intro b
-    replace ha := ha b
-    refine ha.elim (fun c hc => ?_)
-    exact .intro c.val hc
-  · intro h
-    refine .intro (fun y => ∃' x, f x ~= g y) ?_
+    use fun y => ∃' x, f x ~= g y
     dsimp
     constructor
     · intro a
-      refine (h a).elim (fun b hb => ?_)
+      take ⟨b, hb⟩ := h a
       exact .intro ⟨b, .intro _ hb⟩ hb
     · intro ⟨a, ha⟩
       exact ha
@@ -363,30 +348,6 @@ theorem ZFSet.powerset_congr {x₁ x₂ : ZFSet} (hx : x₁ ~= x₂) : x₁.powe
   apply ext
   intro a
   cnsimp [hx]
-
-attribute [cnsimp] not_and
-
-@[cnsimp]
-theorem not_imp' [DNE p] [DNE q] : ¬(p → q) ↔ p ∧ ¬q := by
-  constructor
-  · intro h
-    apply DNE.dne
-    intro h'
-    apply h
-    intro hp
-    apply DNE.dne
-    intro hq
-    exact h' ⟨hp, hq⟩
-  · exact not_imp_of_and_not
-
-@[cnsimp]
-theorem forall_exists'_index {α : Sort u} {p : α → Prop} {q : (∃' a, p a) → Prop}
-    [∀ h, DNE (q h)] : (∀ h : (∃' x, p x), q h) ↔ ∀ x (h : p x), q (.intro x h) := by
-  constructor
-  · intro h x hx
-    exact h (.intro x hx)
-  · intro h h'
-    exact h'.elim h
 
 theorem DNE.by_contra [DNE p] (h : ¬p → False) : p := DNE.dne h
 
@@ -405,32 +366,29 @@ theorem ZFSet.axiom_of_extensionality : ∀ x y : ZFSet, (∀ z, z ∈ x ↔ z �
   exact @ext
 
 theorem ZFSet.axiom_of_regularity : ∀ x : ZFSet, (∃' a, a ∈ x) → ∃' y, y ∈ x ∧ ¬∃' z, z ∈ y ∧ z ∈ x := by
-  intro x hx
-  refine hx.elim (fun a ha => ?_)
-  clear hx
+  tintro x ⟨a, ha⟩
   intro h'
-  dsimp at h'
-  cnsimp at h'
+  cnsimp only [not_exists', not_and, not_forall_iff_exists', not_implies, not_not] at h'
   revert ha h'
   apply a.ind (fun' a => a ∈ x → (∀ (b : ZFSet), b ∈ x → ∃' c, c ∈ b ∧ c ∈ x) → False) ?_
   dsimp [Fun.mkFun']
   intro a ih h h'
-  refine (h' a h).elim (fun b hb => ?_)
-  apply ih b hb.1 hb.2 h'
+  take ⟨b, hb⟩ := h' a h
+  exact ih b hb.1 hb.2 h'
 
 theorem ZFSet.axiom_of_specification (φ : ZFSet ~> Prop') : ∀ z : ZFSet, ∃' y : ZFSet, ∀ x, x ∈ y ↔ x ∈ z ∧ φ x := by
   intro z
-  refine .intro (z.filter φ) ?_
+  use z.filter φ
   cnsimp
 
 theorem ZFSet.axiom_of_pairing : ∀ x y : ZFSet, ∃' z : ZFSet, x ∈ z ∧ y ∈ z := by
   intro x y
-  refine .intro ({x} ∪ {y}) ?_
+  use {x} ∪ {y}
   cnsimp
 
 theorem ZFSet.axiom_of_union : ∀ F : ZFSet, ∃ A : ZFSet, ∀ Y x, (x ∈ Y ∧ Y ∈ F) → x ∈ A := by
   intro F
-  refine .intro F.sUnion ?_
+  use F.sUnion
   intro Y x ⟨hx, hY⟩
   cnsimp only [mem_sUnion]
   exact .intro Y ⟨hY, hx⟩

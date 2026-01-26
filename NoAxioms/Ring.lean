@@ -130,9 +130,8 @@ theorem inv_zero [Eqv α] [GroupWithZero α] : (0 : α)⁻¹ ~= 0 :=
 
 theorem zero_ne_one [Eqv α] [MonoidWithZero α] [Nontrivial α] : (0 : α) ~!= 1 := by
   intro h
-  have : ∃' x y : α, x ~!= y := Nontrivial.exists_pair_ne
-  refine this.elim fun a ha => ha.elim fun b hb => ?_
-  apply hb
+  take ⟨a, b, hab⟩ := Nontrivial.exists_pair_ne (α := α)
+  apply hab
   calc
     a ~= a * 1 := by cnsimp
     _ ~= 0 := by cnsimp only [← h, mul_zero, eq'_self_iff]
@@ -382,8 +381,7 @@ theorem mul_eq_zero [Eqv α] [MonoidWithZero α] [IsCancelMulWithZero α] {x y :
     by_contra' h'
     cnsimp at h'
     exact mul_ne_zero h'.1 h'.2 h
-  · intro h
-    refine h.elim (fun h => ?_) (fun h => ?_) <;> cnsimp [h]
+  · tintro (h | h) <;> cnsimp [h]
 
 @[cnsimp]
 theorem zero_eq_mul [Eqv α] [MonoidWithZero α] [IsCancelMulWithZero α] {x y : α} : 0 ~= x * y ↔ x ~= 0 ∨' y ~= 0 := by
@@ -590,7 +588,16 @@ theorem mul_sub [Eqv α] [Ring α] (x y z : α) : x * (y - z) ~= x * y - x * z :
 theorem sub_mul [Eqv α] [Ring α] (x y z : α) : (x - y) * z ~= x * z - y * z := by
   cnsimp [sub_eq_add_neg, add_mul]
 
-class Semifield (α : Type u) [Eqv α] extends CommSemiring α, GroupWithZero α
+@[cnsimp]
+theorem Nat.cast_mul [Eqv α] [Semiring α] (x y : Nat) :
+    ((x * y : Nat) : α) ~= (x * y : α) := by
+  induction y with
+  | zero => dsimp; cnsimp
+  | succ k ih =>
+    dsimp only [Nat.mul_succ]
+    cnsimp [Nat.cast_add, ih, Nat.cast_one, mul_add]
+
+class Semifield (α : Type u) [Eqv α] extends CommSemiring α, CommGroupWithZero α
 
 class Field (α : Type u) [Eqv α] extends Semifield α, CommRing α
 
@@ -600,3 +607,17 @@ theorem inv_neg [Eqv α] [Field α] {x : α} : (-x)⁻¹ ~= -x⁻¹ := by
   · cnsimp [h]
   apply inv_eq_of_mul_eq_one
   cnsimp [mul_inv_cancel h]
+
+theorem add_div [Eqv α] [Semifield α] (x y z : α) : (x + y) / z ~= x / z + y / z := by
+  cnsimp [div_eq_mul_inv, add_mul]
+
+theorem sub_div [Eqv α] [Field α] (x y z : α) : (x - y) / z ~= x / z - y / z := by
+  cnsimp [div_eq_mul_inv, sub_mul]
+
+@[cnsimp]
+theorem neg_div [Eqv α] [Field α] (x y : α) : -x / y ~= -(x / y) := by
+  cnsimp [div_eq_mul_inv]
+
+@[cnsimp]
+theorem div_neg [Eqv α] [Field α] (x y : α) : x / -y ~= -(x / y) := by
+  cnsimp [div_eq_mul_inv]

@@ -232,8 +232,9 @@ theorem le_iff_lt_or_eq [Eqv α] [LinearOrder α] {x y : α} : x ≤ y ↔ x < y
     by_contra' h'
     cnsimp only [not_or', not_lt] at h'
     exact absurd (le_antisymm h h'.1) h'.2
-  · intro h
-    exact h.elim le_of_lt le_of_eq
+  · tintro (h | h)
+    · exact le_of_lt h
+    · exact le_of_eq h
 
 theorem lt_of_le_of_ne [Eqv α] [LinearOrder α] {x y : α} (h : x ≤ y) (h' : x ~!= y) : x < y := by
   cnsimp [le_iff_lt_or_eq] at h
@@ -364,16 +365,16 @@ theorem mul_lt_mul_of_pos_right {x y z : α} (h : x < y) (hz : 0 < z) : x * z < 
 
 theorem mul_le_mul_of_nonneg_left {x y z : α} (h : y ≤ z) (hx : 0 ≤ x)  : x * y ≤ x * z := by
   cnsimp only [le_iff_lt_or_eq] at h hx
-  apply hx.elim (fun hx => ?_) (fun hx => ?_)
-  · apply h.elim (fun h => ?_) (fun h => ?_)
+  take hx | hx := hx
+  · take h | h := h
     · exact le_of_lt (mul_lt_mul_of_pos_left h hx)
     · cnsimp [h]
   · cnsimp [← hx]
 
 theorem mul_le_mul_of_nonneg_right {x y z : α} (h : x ≤ y) (hz : 0 ≤ z)  : x * z ≤ y * z := by
   cnsimp only [le_iff_lt_or_eq] at h hz
-  apply hz.elim (fun hz => ?_) (fun hz => ?_)
-  · apply h.elim (fun h => ?_) (fun h => ?_)
+  take hz | hz := hz
+  · take h | h := h
     · exact le_of_lt (mul_lt_mul_of_pos_right h hz)
     · cnsimp [h]
   · cnsimp [← hz]

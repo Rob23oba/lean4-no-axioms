@@ -17,14 +17,6 @@ private def getAppArgsAux' : Expr → Array Expr → Nat → Array Expr
 
 end Lean.Expr
 
-def Lean.Level.isAlwaysZero : Level → Bool
-  | .zero ..    => true
-  | .mvar ..    => false
-  | .param ..   => false
-  | .succ ..    => false
-  | .max u v    => isAlwaysZero u && isAlwaysZero v
-  | .imax _ u   => isAlwaysZero u
-
 initialize cnsimpExt : SimpExtension
   ← mkSimpExt
 
@@ -307,7 +299,7 @@ def mkSimpleCCongrTheorem (declName : Name) (prio : Nat) : MetaM CCongrTheorem :
       throwError "invalid 'ccongr' theorem, left/right-hand sides must be applications of the same function{indentExpr type}"
     let (lperm, lfun) ← deriveLevelParamPerm lhsFn c.levelParams
     let mut params := #[]
-    let mut mvarIdToPurpose : MVarIdMap ParameterFillOutProcedure := ∅
+    let mut mvarIdToPurpose : Std.HashMap MVarId ParameterFillOutProcedure := ∅
     let mut i := 0
     for x in relArgs do
       unless x.isMVar do
@@ -332,7 +324,7 @@ def mkSimpleCCongrTheorem (declName : Name) (prio : Nat) : MetaM CCongrTheorem :
       i := i + 1
     for x in xs do
       let mvar := x.mvarId!
-      if let some val := mvarIdToPurpose.find? mvar then
+      if let some val := mvarIdToPurpose[mvar]? then
         match val with
         | .postParam pos _ =>
           -- hack: store postParams as mvarIds to process later
@@ -346,9 +338,9 @@ def mkSimpleCCongrTheorem (declName : Name) (prio : Nat) : MetaM CCongrTheorem :
           continue
         unless lhs.isMVar && rhs.isMVar do
           throwError "invalid simple 'ccongr', not parameters {type} {lhs} {rhs}"
-        let some (.preParam pos) := mvarIdToPurpose.find? lhs.mvarId! |
+        let some (.preParam pos) := mvarIdToPurpose[lhs.mvarId!]? |
           throwError "invalid simple 'ccongr', couldn't find lhs {lhs}"
-        let some (.postParam pos' _) := mvarIdToPurpose.find? rhs.mvarId! |
+        let some (.postParam pos' _) := mvarIdToPurpose[rhs.mvarId!]? |
           throwError "invalid simple 'ccongr', couldn't find rhs {rhs}"
         mvarIdToPurpose := mvarIdToPurpose.insert rhs.mvarId! (.postParam pos' .none)
         if pos != pos' then
@@ -357,7 +349,7 @@ def mkSimpleCCongrTheorem (declName : Name) (prio : Nat) : MetaM CCongrTheorem :
         params := params.push (.rel rel' pos)
     params := params.mapIdx (fun
       | idx, .postParam _ (.exact (.mvar mvar)) =>
-        let procedure := mvarIdToPurpose.find! mvar
+        let procedure := mvarIdToPurpose[mvar]!
         match procedure with
         | .postParam pos (.synth type) =>
           let type := (type.abstract (xs.take idx)).instantiateLevelParamsCore lfun
@@ -408,7 +400,7 @@ def mkNewSimpleCongrForDecl (decl : Name) (priority : Nat) : MetaM CCongrTheorem
       throwError "invalid simple ccongr, left and right-hand sides have a different amount of parameters: {t}"
     unless lhsFn.constLevels! == rhsFn.constLevels! do
       throwError "invalid simple ccongr, left and right-hand sides have different universe levels: {t}"
-    let mut map : MVarIdMap (Nat × MVarAssignState) := ∅
+    let mut map : Std.HashMap MVarId (Nat × MVarAssignState) := ∅
     let mut i := 0
     for x in xs do
       map := map.insert x.mvarId! (i, .none)
@@ -424,7 +416,7 @@ def mkNewSimpleCongrForDecl (decl : Name) (priority : Nat) : MetaM CCongrTheorem
       if bi.isInstImplicit || bi.isImplicit then
         continue
       let mvar := x.mvarId!
-      let info := map.find! mvar
+      let info := map[mvar]!
       let type ← mvar.getType'
       unless info.2 matches .none do
         continue
@@ -433,7 +425,7 @@ def mkNewSimpleCongrForDecl (decl : Name) (priority : Nat) : MetaM CCongrTheorem
           relDependents := relDependents.insert mm
     for x in xs, bi in bis do
       let mvar := x.mvarId!
-      let info := map.find! mvar
+      let info := map[mvar]!
       let type ← mvar.getType'
       if bi.isInstImplicit then
         if info.2 matches .rel | .lhs then
@@ -458,8 +450,8 @@ def mkNewSimpleCongrForDecl (decl : Name) (priority : Nat) : MetaM CCongrTheorem
           continue
         if let some (rel, lhs, rhs) ← CnSimp.checkIsRel type then
           if lhs.isMVar && rhs.isMVar then
-            let lInfo := map.find! lhs.mvarId!
-            let rInfo := map.find! rhs.mvarId!
+            let lInfo := map[lhs.mvarId!]!
+            let rInfo := map[rhs.mvarId!]!
             let rel := abstractVars xs lfun rel
             actions := actions.push (.rel info.1 lInfo.1 rInfo.1 rel)
             continue
@@ -490,8 +482,8 @@ where
   abstractVars (mvars : Array Expr) (lfun : Name → Option Level) (e : Expr) : Expr :=
     (e.abstract mvars.reverse).instantiateLevelParamsCore lfun
   collectAssignmentTypes (mode : CongrAssignmentMode) (args : Array Expr)
-      (mvarMap : MVarIdMap (Nat × MVarAssignState)) :
-      MetaM (Array CongrAssignmentType × MVarIdMap (Nat × MVarAssignState)) := do
+      (mvarMap : Std.HashMap MVarId (Nat × MVarAssignState)) :
+      MetaM (Array CongrAssignmentType × Std.HashMap MVarId (Nat × MVarAssignState)) := do
     let mut mvarMap := mvarMap
     let mut types := #[]
     for arg in args do
@@ -501,7 +493,7 @@ where
         types := types.push .ignore -- resolved through typing (...hopefully?)
         continue
       let mvar := arg.mvarId!
-      let info := mvarMap.find! mvar
+      let info := mvarMap[mvar]!
       if info.2 matches .none then
         types := types.push (.assign info.1)
         let state := match mode with

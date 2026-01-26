@@ -47,6 +47,19 @@ def mkTrans (rel expr : Expr) (res res' : Simp.Result) : Simp.Result :=
   | { expr := expr1, proof? := some prf, .. }, { expr := expr2, proof? := some prf', .. } =>
     { expr := expr2, proof? := some (transApp rel expr expr1 expr2 prf prf') }
 
+partial def reduceProjFn (e : Expr) : MetaM Expr := do
+  e.withApp fun fn args => do
+    let .const nm _us := fn | return e
+    let some info ← getProjectionFnInfo? nm | return e
+    if args.size ≤ info.numParams then return e
+    let majorArg := args[info.numParams]!
+    if majorArg.isAppOf info.ctorName then
+      let res := majorArg.getArg! (info.numParams + info.i)
+      let res ← whnfCore res
+      reduceProjFn res
+    else
+      return e
+
 mutual
 
 partial def forallCongr (lhs : Expr) : CnSimpM Simp.Result := do
@@ -348,6 +361,8 @@ partial def cnsimp (rel : Expr) (lhs : Expr) : CnSimpM Simp.Result := withIncRec
   let origLhs := lhs
   let mut lhs := lhs
   repeat
+    let prev := lhs
+    lhs ← reduceProjFn (← whnfCore lhs)
     let rwStep ← rewriting rel lhs (pre := true)
     match rwStep with
     | .done res' =>
@@ -371,13 +386,16 @@ partial def cnsimp (rel : Expr) (lhs : Expr) : CnSimpM Simp.Result := withIncRec
       break
     | .visit _ => unreachable!
     | .continue (some res') =>
-      let prev := lhs
       res := mkTrans rel origLhs res res'
       lhs := res'.expr
       if res'.expr != prev && !(← read).config.singlePass then
         continue
       break
-    | _ => break
+    | .continue none =>
+      if lhs != prev && !(← read).config.singlePass then
+        continue
+      break
+  res := { res with expr := lhs }
   modifyThe State fun state => { state with cache := state.cache.insert (rel, origLhs) res }
   return res
 

@@ -1,6 +1,7 @@
 import NoAxioms.Tactic.TacticTesting
 import NoAxioms.Tactic.CCongrTactic
 import NoAxioms.Tactic.AxiomLinter
+import NoAxioms.Tactic.OtherObtain
 
 set_option linter.noAxioms false in
 elab "count_heartbeats" x:tactic : tactic => do
@@ -152,8 +153,7 @@ theorem exists'_congr {β₁ β₂ : α → Prop} (h : ∀ x, β₁ x ↔ β₂ 
 @[cnsimp]
 theorem exists'_false : (∃' _ : α, False) ↔ False := by
   apply iff_false_intro
-  intro h
-  exact h.elim fun _ h => h
+  tintro ⟨_, ⟨⟩⟩
 
 @[cnsimp]
 theorem true_and_iff : True ∧ p ↔ p := by
@@ -233,6 +233,17 @@ theorem not_and_iff_not_or_not [DNE p] [DNE q] : ¬(p ∧ q) ↔ ¬p ∨' ¬q :=
   unfold Or'
   cnsimp
 
+attribute [cnsimp] not_and
+
+@[cnsimp]
+theorem forall_exists'_index {α : Sort u} {p : α → Prop} {q : (∃' a, p a) → Prop}
+    [∀ h, DNE (q h)] : (∀ h : (∃' x, p x), q h) ↔ ∀ x (h : p x), q (.intro x h) := by
+  constructor
+  · intro h x hx
+    exact h (.intro x hx)
+  · intro h h'
+    exact h'.elim h
+
 theorem or'_iff_not_imp {x y : Prop} [DNE y] : x ∨' y ↔ ¬x → y := by
   constructor
   · intro h h'
@@ -269,7 +280,7 @@ theorem not_implies {a b : Prop} [DNE a] : ¬(a → b) ↔ a ∧ ¬b := by
     constructor
     · apply DNE.dne
       intro h'
-      exact h (fun h'' => (h' h'').elim)
+      exact h (absurd · h')
     · intro h'
       exact h (fun _ => h')
   · intro ⟨h, h'⟩ h''
@@ -304,9 +315,15 @@ def Eq' [Eqv α] (x y : α) : Prop := Eqv.eqv x y
 
 infix:50 " ~= " => Eq'
 
+macro_rules
+  | `($a ~= $b) => `(binrel% Eq' $a $b)
+
 def Ne' [Eqv α] (x y : α) : Prop := ¬x ~= y
 
 infix:50 " ~!= " => Ne'
+
+macro_rules
+  | `($a ~!= $b) => `(binrel% Ne' $a $b)
 
 instance [Eqv α] (x y : α) [Decidable (x ~= y)] : Decidable (x ~!= y) :=
   if h : x ~= y then .isFalse (fun h' => h' h) else .isTrue h
@@ -435,8 +452,9 @@ def Noncomputable.mk [Eqv α] (x : α) : Noncomputable α := ⟨fun z => z ~= x,
 def Noncomputable.uniqueChoice [Eqv α] (p : α ~> Prop') (h : ∃' x, p x ∧ ∀ y, p y → x ~= y) :
     Noncomputable α :=
   ⟨p, by
-    refine h.elim fun x hx => ?_
-    refine .intro x fun y => ?_
+    take ⟨x, hx⟩ := h
+    use x
+    intro y
     constructor
     · intro h'
       exact (hx.2 y h').symm
@@ -457,7 +475,7 @@ theorem Noncomputable.exists_eq'_mk [Eqv α] (t : Noncomputable α) : ∃' y, t 
 theorem Noncomputable.elim [Eqv α] {p : Prop} [DNE p]
     (t : Noncomputable α) (h : ∀ a, t ~= mk a → p) : p := t.2.elim h
 
-@[elab_as_elim]
+@[elab_as_elim, induction_eliminator, cases_eliminator]
 theorem Noncomputable.ind [Eqv α] {motive : Noncomputable α → Prop} [∀ a, DNE (motive a)]
     (mk : ∀ t a, t ~= mk a → motive t) (t : Noncomputable α) : motive t := t.elim (mk t)
 
@@ -467,15 +485,13 @@ theorem Noncomputable.val_congr [Eqv α] {x₁ x₂ : Noncomputable α} {y₁ y�
   dsimp [Eq', Eqv.eqv] at hx
   dsimp [Eq', Eqv.eqv]
   cnsimp only [hx]
-  refine x₂.2.elim (fun a ha => ?_)
+  take ⟨a, ha⟩ := x₂.2
   cnsimp only [ha]
   cnsimp [hy]
 
 @[ccongr]
 theorem Noncomputable.mk_congr [Eqv α] {x y : α} (h : x ~= y) : mk x ~= mk y := by
   intro z
-  unfold mk
-  dsimp
   exact eq'_congr .rfl h
 
 @[cnsimp]
@@ -490,10 +506,9 @@ theorem Noncomputable.mk_inj [Eqv α] {x y : α} : mk x ~= mk y ↔ x ~= y := by
 def Noncomputable.uniqueChoice' [Eqv α] (p : Noncomputable α ~> Prop') (h : ∃' x, p x ∧ ∀ y, p y → x ~= y) :
     Noncomputable α :=
   ⟨fun x => p (mk x), by
-    refine h.elim fun x hx => ?_
-    refine x.elim fun a ha => ?_
-    refine .intro a fun y => ?_
-    dsimp
+    take ⟨x, hx⟩ := h
+    take ⟨x, a, ha⟩ := x
+    use a; intro y
     cnsimp only [ha] at hx
     constructor
     · intro h'
@@ -505,13 +520,11 @@ def Noncomputable.ite {α : Sort u} [Eqv α] (p : Prop) (t e : Noncomputable α)
   ⟨fun x => (p ∧ t.1 x) ∨' (¬p ∧ e.1 x), by
     dsimp
     by_cases' h : p
-    · refine t.elim (fun x hx => ?_)
-      refine .intro x ?_
-      intro z
+    · take ⟨t, x, hx⟩ := t
+      use x; intro z
       cnsimp [h, hx]
-    · refine e.elim (fun x hx => ?_)
-      refine .intro x ?_
-      intro z
+    · take ⟨e, x, hx⟩ := e
+      use x; intro z
       cnsimp [h, hx]⟩
 
 @[ccongr]
@@ -625,7 +638,7 @@ def t :=
   ((((Noncomputable.mk (True : Prop')).map (fun' x => Noncomputable.mk x))).map
     (fun' x => x.liftProp)).liftProp
 
-example : t ~= True := by
+example : t ~= (True : Prop') := by
   unfold t
   cnsimp
 
@@ -644,6 +657,8 @@ theorem Nonempty'.elim [DNE p] (h : Nonempty' α) (intro : α → p) : p := by
   intro x
   exact h' (intro x)
 
+theorem Nonempty'.rec {motive : Nonempty' α → Prop} [∀ h, DNE (motive h)]
+    (intro : (a : α) → motive (.intro a)) (t : Nonempty' α) : motive t := t.elim intro
 
 class Setoid' (α : Sort u) [Eqv α] where
   r : α → α → Prop'
@@ -678,6 +693,7 @@ def Quotient'.lift [Eqv α] [Eqv β] {s : Setoid' α} (f : α ~> β) :
     (∀ x y, x ≈ y → f x ~= f y) → Quotient' s → β
   | _, mk _ a => f a
 
+@[elab_as_elim, cases_eliminator]
 theorem Quotient'.ind [Eqv α] {s : Setoid' α}
     {motive : Quotient' s → Prop} (mk : ∀ a, motive (mk s a))
     (t : Quotient' s) : motive t :=
@@ -814,12 +830,13 @@ theorem PProd.mk.inj'_iff {α β} [Eqv α] [Eqv β] {x₁ x₂ : α} {y₁ y₂ 
 
 instance [Eqv α] [Eqv β] : Eqv (α ⊕ β) where
   eqv
-  | .inl x, .inl y => x ~= y
-  | .inr x, .inr y => x ~= y
-  | _, _ => False
+    | .inl x, .inl y => x ~= y
+    | .inr x, .inr y => x ~= y
+    | .inl _, .inr _ => False
+    | .inr _, .inl _ => False
   refl
-  | .inl _ => .rfl
-  | .inr _ => .rfl
+    | .inl _ => .rfl
+    | .inr _ => .rfl
   symm {x y} h :=
     match x, y with
     | .inl _, .inl _ => h.symm
@@ -851,12 +868,13 @@ theorem Sum.inr_eq'_inl [Eqv α] [Eqv β] {x₁ : β} {x₂ : α} :
 
 instance [Eqv α] [Eqv β] : Eqv (α ⊕' β) where
   eqv
-  | .inl x, .inl y => x ~= y
-  | .inr x, .inr y => x ~= y
-  | _, _ => False
+    | .inl x, .inl y => x ~= y
+    | .inr x, .inr y => x ~= y
+    | .inl _, .inr _ => False
+    | .inr _, .inl _ => False
   refl
-  | .inl _ => .rfl
-  | .inr _ => .rfl
+    | .inl _ => .rfl
+    | .inr _ => .rfl
   symm {x y} h :=
     match x, y, h with
     | .inl _, .inl _, h => h.symm
@@ -884,9 +902,10 @@ theorem PSum.inr_eq'_inl [Eqv α] [Eqv β] {x₁ : β} {x₂ : α} :
 
 instance [Eqv α] : Eqv (Option α) where
   eqv
-  | none, none => True
-  | some x, some y => x ~= y
-  | _, _ => False
+    | none, none => True
+    | some x, some y => x ~= y
+    | none, some _ => False
+    | some _, none => False
   refl
   | none => trivial
   | some _ => .rfl
